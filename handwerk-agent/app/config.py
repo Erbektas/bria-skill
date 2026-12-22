@@ -4,7 +4,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("DATA_DIR", ROOT / "data"))
-BETRIEB = json.loads(Path(os.environ.get("BETRIEB_JSON", ROOT / "betrieb.json")).read_text("utf-8"))
+
+
+def _load_business() -> dict:
+    """BETRIEB_JSON, else Render's secret file, else the example in the repository."""
+    secret = Path("/etc/secrets/betrieb.json")
+    path = os.environ.get("BETRIEB_JSON") or (secret if secret.exists() else ROOT / "betrieb.json")
+    business = json.loads(Path(path).read_text("utf-8"))
+    business["name"] = os.environ.get("FIRMA_NAME", "").strip() or business["name"]
+    business["telefon"] = os.environ.get("FIRMA_TELEFON", "").strip() or business["telefon"]
+    return business
+
+
+BETRIEB = _load_business()
 
 MODEL = os.environ.get("CLAUDE_MODEL", "claude-opus-5-6")
 EFFORT = os.environ.get("CLAUDE_EFFORT", "medium")

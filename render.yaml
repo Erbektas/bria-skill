@@ -1,0 +1,26 @@
+# Hosting for handwerk-agent. Guide: handwerk-agent/README.md
+services:
+  - type: web
+    runtime: python
+    name: handwerk-agent
+    region: frankfurt
+    plan: 0.5c-512mb
+    rootDir: handwerk-agent
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m uvicorn app.server:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/info
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: DATA_DIR
+        value: /var/data
+      - key: OWNER_TOKEN
+        sync: false
+      - key: FIRMA_NAME
+        sync: false
+      - key: FIRMA_TELEFON
+        sync: false
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1

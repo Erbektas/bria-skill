@@ -4,6 +4,8 @@
   "einsatzgebiet": "Musterstadt und 30 km Umkreis",
   "zeitzone": "Europe/Berlin",
   "gas_notdienst": "",
+  "impressum_url": "",
+  "datenschutz_url": "",
   "arbeitstage": [0, 1, 2, 3, 4],
   "termine_ab": ["08:00", "10:00", "13:00", "15:00"],
   "geschlossen": [],

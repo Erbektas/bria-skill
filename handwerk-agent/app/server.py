@@ -1,6 +1,7 @@
 import base64
 import binascii
 import hmac
+import io
 import json
 import logging
 import os
@@ -12,24 +13,29 @@ from datetime import datetime, timedelta
 from typing import Literal
 from urllib.parse import unquote
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+import segno
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from . import agent, business, db
+from . import agent, business, db, push
 from .config import BETRIEB, DATA_DIR, ROOT, claude_enabled
 
 log = logging.getLogger("uvicorn.error")
 OWNER_TOKEN = os.environ.get("OWNER_TOKEN") or secrets.token_urlsafe(18)
 MAX_IMAGE_BYTES = 3_500_000
 MAX_MESSAGES_PER_DAY = 60
-MAX_NEW_CHATS_PER_HOUR = 20
+MAX_NEW_CHATS_PER_HOUR = 20  # per visitor
+MAX_NEW_CHATS_PER_DAY = 300  # all visitors together, limits AI costs
+MIN_PASSWORD_LENGTH = 12
 IMAGE_TYPES = {b"\xff\xd8\xff": ("image/jpeg", "jpg"), b"\x89PNG\r\n\x1a\n": ("image/png", "png")}
 _new_chats: dict[str, deque] = defaultdict(deque)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    if len(OWNER_TOKEN) < MIN_PASSWORD_LENGTH:
+        raise RuntimeError(f"OWNER_TOKEN needs at least {MIN_PASSWORD_LENGTH} characters")
     db.init()
     log.info("Agent mode: %s", "Claude" if claude_enabled() else "DEMO (scripted, no AI)")
     if not os.environ.get("OWNER_TOKEN"):
@@ -47,6 +53,7 @@ async def security_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Robots-Tag"] = "noindex"
     return response
 
 
@@ -74,23 +81,30 @@ def chat_page():
 
 
 @app.get("/static/{name}")
-def static_file(name: Literal["chat.js", "panel.js", "style.css"]):
+def static_file(name: Literal["chat.js", "panel.js", "style.css", "icon-180.png", "icon-192.png", "icon-512.png"]):
     return FileResponse(ROOT / "static" / name)
 
 
 @app.get("/api/info")
 def info():
-    return {"name": BETRIEB["name"], "telefon": BETRIEB["telefon"], "demo": not claude_enabled()}
+    return {"name": BETRIEB["name"], "telefon": BETRIEB["telefon"], "demo": not claude_enabled(),
+            "impressum_url": BETRIEB.get("impressum_url", ""), "datenschutz_url": BETRIEB.get("datenschutz_url", "")}
 
 
 @app.post("/api/chat")
 def start_chat(body: NewChat, request: Request):
-    calls = _new_chats[request.client.host if request.client else "?"]
-    while calls and calls[0] < time.monotonic() - 3600:
-        calls.popleft()
-    if len(calls) >= MAX_NEW_CHATS_PER_HOUR:
-        raise HTTPException(429, "Too many new chats")
-    calls.append(time.monotonic())
+    visitor = request.client.host if request.client else "?"
+    if os.environ.get("RENDER"):  # behind Render's proxy every visitor has the proxy's address
+        visitor = request.headers.get("x-forwarded-for", visitor).split(",")[0].strip()
+    current = time.monotonic()
+    for key, seconds, maximum in (("all", 86400, MAX_NEW_CHATS_PER_DAY), (f"ip {visitor}", 3600, MAX_NEW_CHATS_PER_HOUR)):
+        calls = _new_chats[key]
+        while calls and calls[0] < current - seconds:
+            calls.popleft()
+        if len(calls) >= maximum:
+            raise HTTPException(429, "Too many new chats")
+    _new_chats["all"].append(current)
+    _new_chats[f"ip {visitor}"].append(current)
     return {"token": db.create_case(body.lang)["token"]}
 
 
@@ -154,6 +168,53 @@ def panel_page():
 @app.get("/panel/")
 def panel_redirect():
     return RedirectResponse("/panel")
+
+
+@app.get("/sw.js")
+def service_worker():
+    return FileResponse(ROOT / "static" / "sw.js", media_type="text/javascript")
+
+
+@app.get("/panel.webmanifest")
+def manifest():
+    return FileResponse(ROOT / "static" / "panel.webmanifest", media_type="application/manifest+json")
+
+
+@app.get("/api/owner/link", dependencies=[Depends(owner)])
+def customer_link(request: Request):
+    """The address customers open, with its QR code as PNG."""
+    url = os.environ.get("RENDER_EXTERNAL_URL") or str(request.base_url)
+    url = url.rstrip("/") + "/"
+    png = io.BytesIO()
+    segno.make(url, error="m").save(png, kind="png", scale=16, border=4)
+    return {"url": url, "qr_png_base64": base64.b64encode(png.getvalue()).decode()}
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(max_length=200)
+    auth: str = Field(max_length=100)
+
+
+class PushSubscription(BaseModel):
+    endpoint: str = Field(pattern=r"^https://", max_length=2000)
+    keys: PushKeys
+
+
+class PushRequest(BaseModel):
+    subscription: PushSubscription
+    lang: Literal["tr", "de"]
+
+
+@app.get("/api/owner/push", dependencies=[Depends(owner)])
+def push_key():
+    return {"public_key": push.public_key()}
+
+
+@app.post("/api/owner/push", dependencies=[Depends(owner)])
+def push_subscribe(body: PushRequest):
+    push.subscribe(body.subscription.model_dump(), body.lang)
+    push.send("test")
+    return Response(status_code=204)
 
 
 def public_case(case: dict) -> dict:

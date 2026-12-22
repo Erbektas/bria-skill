@@ -1,11 +1,11 @@
 const T = {
-  de: {hello: n => `Guten Tag! Ich bin der KI-Assistent von ${n}. Worum geht es: Heizung, Klima, Wasser, Solar oder Fliesen? Ein Foto hilft oft.\n\nBei Gasgeruch, Rauch oder Gefahr: Gebäude verlassen und draußen 112 anrufen.`,
+  de: {fresh: "Neu", freshAsk: "Neuen Chat beginnen? Der bisherige Verlauf ist hier dann nicht mehr sichtbar.", hello: n => `Guten Tag! Ich bin der KI-Assistent von ${n}. Worum geht es: Heizung, Klima, Wasser, Solar oder Fliesen? Ein Foto hilft oft.\n\nBei Gasgeruch, Rauch oder Gefahr: Gebäude verlassen und draußen 112 anrufen.`,
     photo: "Foto", photoOn: "Foto ✓", send: "Senden", text: "Ihre Nachricht", team: "Team", wait: "Antwort wird geschrieben …", fail: "Senden fehlgeschlagen. Bitte noch einmal versuchen oder anrufen: ", limit: "Zu viele Nachrichten. Bitte rufen Sie an: ", pic: "[Foto gesendet]",
     demo: "Demo-Modus: feste Fragen, keine KI.", legal: "Sie schreiben mit einer KI. Ihre Angaben und Fotos werden zur Bearbeitung gespeichert und an unseren KI-Dienstleister übermittelt."},
-  tr: {hello: n => `Merhaba! Ben ${n} firmasının yapay zeka asistanıyım. Konu nedir: kombi/ısıtma, klima, su tesisatı, güneş enerjisi veya fayans? Fotoğraf çoğu zaman yardımcı olur.\n\nGaz kokusu, duman veya tehlike varsa binadan çıkın ve dışarıdan 112'yi arayın.`,
+  tr: {fresh: "Yeni", freshAsk: "Yeni sohbet başlatılsın mı? Eski yazışma burada artık görünmez.", hello: n => `Merhaba! Ben ${n} firmasının yapay zeka asistanıyım. Konu nedir: kombi/ısıtma, klima, su tesisatı, güneş enerjisi veya fayans? Fotoğraf çoğu zaman yardımcı olur.\n\nGaz kokusu, duman veya tehlike varsa binadan çıkın ve dışarıdan 112'yi arayın.`,
     photo: "Fotoğraf", photoOn: "Fotoğraf ✓", send: "Gönder", text: "Mesajınız", team: "Ekip", wait: "Yanıt yazılıyor …", fail: "Gönderilemedi. Lütfen tekrar deneyin veya arayın: ", limit: "Çok fazla mesaj gönderildi. Lütfen arayın: ", pic: "[Fotoğraf gönderildi]",
     demo: "Demo modu: sabit sorular, yapay zeka yok.", legal: "Bir yapay zeka ile yazışıyorsunuz. Bilgileriniz ve fotoğraflarınız işlem için saklanır ve yapay zeka hizmet sağlayıcımıza iletilir."},
-  en: {hello: n => `Hello! I am the AI assistant of ${n}. Is it about heating, AC, water, solar or tiles? A photo often helps.\n\nIf you smell gas, see smoke or are in danger: leave the building and call 112 from outside.`,
+  en: {fresh: "New", freshAsk: "Start a new chat? The previous conversation will no longer be visible here.", hello: n => `Hello! I am the AI assistant of ${n}. Is it about heating, AC, water, solar or tiles? A photo often helps.\n\nIf you smell gas, see smoke or are in danger: leave the building and call 112 from outside.`,
     photo: "Photo", photoOn: "Photo ✓", send: "Send", text: "Your message", team: "Team", wait: "Writing a reply …", fail: "Sending failed. Please try again or call: ", limit: "Too many messages. Please call: ", pic: "[Photo sent]",
     demo: "Demo mode: fixed questions, no AI.", legal: "You are writing with an AI. Your details and photos are stored to handle your request and passed to our AI provider."},
 };
@@ -31,6 +31,8 @@ function draw() {
   $("text").placeholder = t().text; $("text").setAttribute("aria-label", t().text);
   $("legal").textContent = t().legal; $("demo").textContent = t().demo; $("demo").hidden = !info.demo;
   $("send").disabled = busy;
+  $("new").textContent = t().fresh; $("new").hidden = !messages.length; $("new").disabled = busy;
+  for (const id of ["impressum", "datenschutz"]) if (info[id + "_url"]) { $(id).href = info[id + "_url"]; $(id).hidden = false; }
   $("log").replaceChildren();
   bubble("bot", t().hello(info.name));
   for (const m of messages) bubble(m.sender, [m.text, m.has_image ? t().pic : ""].filter(Boolean).join("\n"));
@@ -58,6 +60,7 @@ $("file").onchange = async () => {
   try { photo = $("file").files[0] ? await shrink($("file").files[0]) : null; showError(""); } catch { photo = null; showError(t().fail + info.telefon); }
   draw();
 };
+$("new").onclick = () => { if (confirm(t().freshAsk)) { token = null; messages = []; localStorage.removeItem("chat"); showError(""); draw(); } };
 $("lang").onchange = () => { localStorage.setItem("lang", $("lang").value); draw(); };
 $("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("form").requestSubmit(); } };
 $("form").onsubmit = async e => {

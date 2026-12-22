@@ -31,5 +31,6 @@ header h1{font-size:1.1rem;margin:0;flex:1}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:8px 0 0}dt{color:var(--muted)}dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 table{border-collapse:collapse;width:100%;margin-top:8px}td{padding:4px 8px 4px 0}td:last-child{text-align:right;white-space:nowrap}
+.menu{padding:16px;background:var(--card);border-bottom:1px solid var(--line)}.menu h3{margin:18px 0 8px}.menu img{display:block;width:220px;height:220px}
 .back{display:none}
 @media(max-width:800px){.panel{display:block}.side{border:0}.panel.open .side{display:none}.panel:not(.open) .detail{display:none}.back{display:inline-block}dl{grid-template-columns:1fr}dt{margin-top:6px}}

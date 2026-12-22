@@ -7,7 +7,7 @@ from collections import defaultdict
 
 import anthropic
 
-from . import business, db, safety, tools
+from . import business, db, push, safety, tools
 from .config import BETRIEB, DATA_DIR, EFFORT, MODEL, claude_enabled
 
 log = logging.getLogger("handwerk-agent")
@@ -150,50 +150,72 @@ def _ask_claude(case_id: int, history: list[dict], lang: str) -> str:
     raise RuntimeError("too many tool rounds")
 
 
-def handle_message(case_id: int, text: str, image: tuple[str, str] | None = None) -> str | None:
-    """Store a customer message and answer it. Returns None if a person has taken over.
+def _open_items(case_id: int) -> dict:
+    case = db.case_by_id(case_id)
+    if case is None:
+        return {}
+    appointment = db.rows("SELECT MAX(id) AS id FROM appointments WHERE case_id=? AND status='angefragt'", case_id)[0]["id"]
+    draft = db.rows("SELECT MAX(id) AS id FROM quotes WHERE case_id=? AND status='entwurf'", case_id)[0]["id"]
+    return {"notfall": case["urgency"] == "notfall", "termin": appointment, "angebot": draft, "mensch": case["needs_human"], "neu": bool(case["history"])}
 
-    image is (file name, media type) of a photo already saved in data/bilder.
+
+def handle_message(case_id: int, text: str, image: tuple[str, str] | None = None) -> str | None:
+    """Store a customer message, answer it and tell the owner's phone what is new.
+
+    Returns None if a person has taken over. image is (file name, media type) of a
+    photo already saved in data/bilder.
     """
     with lock_for(case_id):
-        case = db.case_by_id(case_id)
-        if case is None:
-            return None
-        db.add_message(case_id, "kunde", text, image[0] if image else None)
-        content = []
-        if image:
-            content.append({"type": "image_file", "name": image[0], "media_type": image[1]})
-        content.append({"type": "text", "text": text or "(Foto)"})
-        history = case["history"] + [{"role": "user", "content": content}]
-        # Saved first, so the message survives whatever happens next.
-        db.update_case(case_id, history=history)
+        before = _open_items(case_id)
+        reply = _answer(case_id, text, image)
+        after = _open_items(case_id)
+    # One notification per message, for the most important change.
+    for kind, value in after.items():
+        if value and (value != before[kind] or (kind == "notfall" and safety.detect(text))):
+            push.notify(kind, case_id)
+            break
+    return reply
 
-        hit = safety.detect(text)
-        if hit:
-            kind, lang = hit
-            tools.mark_emergency(case_id, kind)
-            reply = safety.emergency_text(kind, lang)
+
+def _answer(case_id: int, text: str, image: tuple[str, str] | None) -> str | None:
+    case = db.case_by_id(case_id)
+    if case is None:
+        return None
+    db.add_message(case_id, "kunde", text, image[0] if image else None)
+    content = []
+    if image:
+        content.append({"type": "image_file", "name": image[0], "media_type": image[1]})
+    content.append({"type": "text", "text": text or "(Foto)"})
+    history = case["history"] + [{"role": "user", "content": content}]
+    # Saved first, so the message survives whatever happens next.
+    db.update_case(case_id, history=history)
+
+    hit = safety.detect(text)
+    if hit:
+        kind, lang = hit
+        tools.mark_emergency(case_id, kind)
+        reply = safety.emergency_text(kind, lang)
+        history = history + [{"role": "assistant", "content": [{"type": "text", "text": reply}]}]
+    elif case["bot_paused"]:
+        db.update_case(case_id, needs_human="Neue Nachricht vom Kunden")
+        return None
+    elif not claude_enabled():
+        from . import demo
+        reply = demo.reply(case_id, text)
+        history = history + [{"role": "assistant", "content": [{"type": "text", "text": reply}]}]
+    else:
+        working = list(history)
+        try:
+            reply = _ask_claude(case_id, working, case["lang"])
+            history = working
+        except (anthropic.AnthropicError, RuntimeError, OSError) as error:
+            log.exception("Claude reply failed for case %s", case_id)
+            db.update_case(case_id, needs_human=f"KI-Fehler: {type(error).__name__}")
+            reply = SORRY[case["lang"]].format(tel=BETRIEB["telefon"])
             history = history + [{"role": "assistant", "content": [{"type": "text", "text": reply}]}]
-        elif case["bot_paused"]:
-            db.update_case(case_id, needs_human="Neue Nachricht vom Kunden")
-            return None
-        elif not claude_enabled():
-            from . import demo
-            reply = demo.reply(case_id, text)
-            history = history + [{"role": "assistant", "content": [{"type": "text", "text": reply}]}]
-        else:
-            working = list(history)
-            try:
-                reply = _ask_claude(case_id, working, case["lang"])
-                history = working
-            except (anthropic.AnthropicError, RuntimeError, OSError) as error:
-                log.exception("Claude reply failed for case %s", case_id)
-                db.update_case(case_id, needs_human=f"KI-Fehler: {type(error).__name__}")
-                reply = SORRY[case["lang"]].format(tel=BETRIEB["telefon"])
-                history = history + [{"role": "assistant", "content": [{"type": "text", "text": reply}]}]
-        db.update_case(case_id, history=history)
-        db.add_message(case_id, "bot", reply)
-        return reply
+    db.update_case(case_id, history=history)
+    db.add_message(case_id, "bot", reply)
+    return reply
 
 
 def send_as_team(case_id: int, text: str) -> None:

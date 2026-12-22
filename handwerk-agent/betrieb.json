@@ -1,0 +1,26 @@
+{
+  "name": "Muster Haustechnik",
+  "telefon": "+49 000 000000",
+  "einsatzgebiet": "Musterstadt und 30 km Umkreis",
+  "zeitzone": "Europe/Berlin",
+  "gas_notdienst": "",
+  "arbeitstage": [0, 1, 2, 3, 4],
+  "termine_ab": ["08:00", "10:00", "13:00", "15:00"],
+  "geschlossen": [],
+  "vorlauf_stunden": 24,
+  "vorlauf_stunden_dringend": 2,
+  "angebot_nachfassen_tage": 3,
+  "wartung_monate": 12,
+  "wartung_vorschau_tage": 30,
+  "mwst_prozent": 19,
+  "preise_geprueft": false,
+  "preise": {
+    "ANFAHRT": {"de": "Anfahrt", "tr": "Yol ücreti", "en": "Call-out", "einheit": "Pauschale", "netto": "45.00"},
+    "STUNDE": {"de": "Arbeitsstunde Geselle", "tr": "Usta saat ücreti", "en": "Labour hour", "einheit": "Std", "netto": "68.00"},
+    "WARTUNG_GAS": {"de": "Wartung Gastherme", "tr": "Kombi bakımı", "en": "Gas boiler service", "einheit": "Stk", "netto": "150.00"},
+    "WARTUNG_KLIMA": {"de": "Wartung Klimaanlage (Split)", "tr": "Split klima bakımı", "en": "Split AC service", "einheit": "Stk", "netto": "120.00"},
+    "WARTUNG_WP": {"de": "Wartung Wärmepumpe", "tr": "Isı pompası bakımı", "en": "Heat pump service", "einheit": "Stk", "netto": "220.00"},
+    "FLIESEN_VERLEGEN": {"de": "Fliesen verlegen (ohne Material)", "tr": "Fayans döşeme (malzemesiz)", "en": "Tile laying (without material)", "einheit": "m²", "netto": "60.00"},
+    "FLIESEN_ABBRUCH": {"de": "Alte Fliesen entfernen", "tr": "Eski fayansı sökme", "en": "Remove old tiles", "einheit": "m²", "netto": "28.00"}
+  }
+}
